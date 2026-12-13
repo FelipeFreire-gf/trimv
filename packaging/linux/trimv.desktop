@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=TrimV
+GenericName=Reprodutor e cortador de vídeos
+Comment=Reproduz vídeos e corta sem perder qualidade
+Exec=TRIMV_DIR/TrimV %f
+Icon=TRIMV_DIR/trimv.png
+Terminal=false
+Categories=AudioVideo;Video;Player;AudioVideoEditing;
+MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/x-ms-wmv;video/x-flv;video/mpeg;video/mp2t;video/3gpp;video/ogg;
+StartupWMClass=TrimV

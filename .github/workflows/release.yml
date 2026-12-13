@@ -1,0 +1,96 @@
+name: Release
+
+# Publica uma release ao enviar uma tag de versão (ex.: git tag v1.0.0 && git push origin v1.0.0).
+# Também pode ser disparado manualmente na aba Actions (gera os pacotes sem publicar).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: Linux
+            # Ubuntu 22.04 (glibc 2.35): o pacote roda nas distros atuais e também nas um pouco mais antigas.
+            os: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dependências do sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libmpv1 xvfb libgl1 libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libdbus-1-3
+
+      - name: Dependências Python
+        run: pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Build + autoteste (Windows)
+        if: runner.os == 'Windows'
+        run: python build.py --selftest
+
+      - name: Build + autoteste (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python build.py --selftest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacote-${{ matrix.name }}
+          path: |
+            dist/TrimV-*.zip
+            dist/TrimV-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publicar release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: pacotes
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: TrimV ${{ github.ref_name }}
+          files: pacotes/*
+          body: |
+            Reprodutor e cortador de vídeos **sem perda de qualidade**, com legendas e playlist.
+
+            ## Windows
+            1. Baixe `TrimV-*-windows-x64.zip` e extraia.
+            2. Execute `TrimV.exe`.
+
+            Na primeira execução o Windows SmartScreen pode avisar que o app não é reconhecido
+            (ele não tem assinatura digital paga). Clique em **Mais informações → Executar assim mesmo**.
+
+            ## Linux (x64)
+            1. Instale a libmpv:
+               - Ubuntu / Debian / Mint: `sudo apt install libmpv2` (versões antigas: `libmpv1`)
+               - Fedora: `sudo dnf install mpv-libs`
+               - Arch / Manjaro: `sudo pacman -S mpv`
+            2. Extraia: `tar xzf TrimV-*-linux-x64.tar.gz`
+            3. Execute `TrimV/TrimV`. Para aparecer no menu de aplicativos e no "Abrir com": `TrimV/install.sh`
+
+            Se o Qt reclamar do plugin "xcb", instale `libxcb-cursor0`.
+
+            FFmpeg e demais componentes de terceiros: veja `THIRD_PARTY.md` dentro do pacote.
